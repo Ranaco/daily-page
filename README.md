@@ -297,7 +297,9 @@ boxing session, the run, Friday's filming). An unknown slot returns 400.
   still open.
 
 `vercel.json` still registers its own morning (≈07:10 IST) and wrap jobs. They
-are harmless (morning is idempotent), but the 07:10 list arrives before wake.
+only authenticate if `CRON_SECRET` is set in Vercel, and it is not in `.env`, so
+they most likely get a 401 and do nothing. If it is ever set, the 07:10 morning
+list arrives before the 08:30 wake.
 
 The Saturday talk needs **no cron of its own**: the topic is handed out by the
 morning push and the stages advance on button taps.

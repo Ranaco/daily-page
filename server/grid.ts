@@ -25,7 +25,7 @@ export function gridText(state: AppState): string {
   ]
 
   return [
-    `<b>Week ${state.weekIndex + 1} · Phase ${state.phase}</b>`,
+    `<b>${state.road.block ? `${state.road.block.name} · week ${state.road.blockWeek}` : `Week ${state.weekIndex + 1}`}</b>`,
     '<pre>' + esc([head, ...lines, ...footer].join('\n')) + '</pre>',
     '█ done   ▒ forgiven   · missed   / locked',
   ].join('\n')

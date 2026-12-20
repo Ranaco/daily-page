@@ -105,7 +105,7 @@ export const HABITS: Habit[] = [
   // ---- Weekly ----------------------------------------------------------
   { id: 'film',     phase: 1, time: 'Fri',      slot: 'draw',    points: 3, spine: false,
     weekly: true, days: [5], needsProof: true,
-    label: 'Film one round',        sub: 'Phone on a stand, side-on, whole body in frame. Send the video here; it is the proof and the form review.' },
+    label: 'Film one round',        sub: 'Phone on a stand, side-on, whole body in frame. Send it here as proof, and keep the file on the PC for the form review.' },
   { id: 'talk',     phase: 1, time: 'Sat',      slot: 'morning', points: 6, spine: false,
     weekly: true, days: [6], needsProof: true,
     label: 'The Saturday talk',     sub: '10 min reading, 5 min writing by hand, then say it to camera.' },
