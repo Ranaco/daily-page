@@ -2,7 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
 import * as M from '../../server/messages.js'
 import { send } from '../../server/telegram.js'
 import { WEEK_VALVE_AFTER } from '../../server/config.js'
-import { valveCandidates, weekValveTripped } from '../../server/plan.js'
+import { roadFor, valveCandidates, weekValveTripped } from '../../server/plan.js'
 import { addDays, dayOfWeek, logicalDay, weekStart } from '../../server/time.js'
 import {
   advancePhase, allHabits, closedWeekPcts, currentPhase, getSetting, getState,
@@ -51,27 +51,52 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
  * more than the reminder — a bot that pings when there is nothing to do is the
  * one that gets muted.
  */
+type State = Awaited<ReturnType<typeof getState>>
+
 async function nudge(
   today: string,
   slot: string,
-  build: (s: Awaited<ReturnType<typeof getState>>, list: any[]) => { text: string; rows: any[] } | null,
+  build: (s: State, list: any[]) => { text: string; rows: any[] } | null,
 ) {
   const state = await getState(today)
-  const due = (await habitsBySlot(slot, today)).filter(
-    (h) => !state.tasks.find((t) => t.id === h.id)?.done,
-  )
+  const due = [
+    ...(await habitsBySlot(slot, today)).filter((h) => !state.tasks.find((t) => t.id === h.id)?.done),
+    ...dueWeekly(state, slot, today),
+  ]
   const msg = build(state, due)
   if (msg) await send(msg.text, msg.rows)
 }
 
+/**
+ * Weekly habits due today in this slot: Friday's filming in the evening push,
+ * Sunday's check-in in the morning one. Without this they only ever showed on
+ * the website. The talk is left out because it runs its own staged flow.
+ */
+function dueWeekly(state: State, slot: string, today: string) {
+  const dow = dayOfWeek(today)
+  return state.weekly.filter((w) =>
+    !w.done && w.slot === slot && w.id !== 'talk' && (!w.days || w.days.includes(dow)))
+}
+
+/** Once per training block, keyed on its id, so a second morning tick stays quiet. */
+async function announceBlock(today: string) {
+  const road = roadFor(today)
+  if (!road.block || (await getSetting('last_block')) === road.block.id) return
+  await setSetting('last_block', road.block.id)
+  const msg = M.blockStarted(road)
+  if (msg) await send(msg)
+}
+
 async function morning(today: string) {
   await announceWeekAndPhase(today)
+  await announceBlock(today)
   await maybeStartTalk(today)
 
   const state = await getState(today)
-  const due = (await habitsBySlot('morning', today)).filter(
-    (h) => !state.tasks.find((t) => t.id === h.id)?.done,
-  )
+  const due = [
+    ...(await habitsBySlot('morning', today)).filter((h) => !state.tasks.find((t) => t.id === h.id)?.done),
+    ...dueWeekly(state, 'morning', today),
+  ]
   if (due.length) {
     const { text, rows } = M.morning(state, due)
     await send(text, rows)
@@ -142,7 +167,8 @@ async function announceWeekAndPhase(today: string) {
     const closing = await getState(addDays(thisWeek, -1))
     const verdict = await advancePhase(closing.week.pct)
     if (!closing.week.counts) await lockShelfFor(thisWeek)
-    await send(M.weekClosed(closing, verdict))
+    const tiers = (await allHabits()).some((h) => h.active && h.phase > verdict.from)
+    await send(M.weekClosed(closing, verdict, tiers))
     await maybeWeekValve(today)
   }
 

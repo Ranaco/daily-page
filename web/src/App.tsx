@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
-  AppState, Entry, JournalMonth, addNote, claim, fileUrl, getJournal,
+  AppState, Entry, JournalMonth, Road, addNote, claim, fileUrl, getJournal,
   getState, removeEntry, toggle,
 } from './api.js'
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const MARK: Record<string, string> = { done: '✓', forgiven: '–', miss: '', future: '', locked: '' }
-const PHASE_NAMES = ['', 'The clock', 'The body', 'The mind', 'The world']
 
 type Tab = 'today' | 'week' | 'rewards' | 'journal'
 
@@ -61,9 +60,7 @@ export default function App() {
       <header>
         <div className="titlebar">
           <h1>THE DAILY PAGE</h1>
-          <div className="datechip tiny">
-            Week {state.weekIndex + 1} · Phase {state.phase} · {PHASE_NAMES[state.phase]}
-          </div>
+          <div className="datechip tiny">{chipText(state.road, state.weekIndex)}</div>
         </div>
 
         <div className="hud">
@@ -102,6 +99,8 @@ export default function App() {
 
       {tab === 'today' && (
         <div className="view on">
+          <RoadPanel road={state.road} today={state.today} />
+
           <div className="tasks">
             {state.tasks.map((t) => (
               <button
@@ -163,7 +162,7 @@ export default function App() {
             </>
           )}
 
-          {state.phase < 4 && (
+          {state.nextTier > 0 && state.phase < 4 && (
             <div className="panel note">
               <h3>
                 Phase {state.phase + 1} opens at {Math.round(state.phaseGate * 100)}%
@@ -475,6 +474,61 @@ function Card({ entry, onDelete }: { entry: Entry; onDelete: () => void }) {
         {secs(entry.duration) && <span>· {secs(entry.duration)}</span>}
         <button className="j-del" onClick={onDelete} aria-label="Delete this entry">Delete</button>
       </div>
+    </div>
+  )
+}
+
+/** "Restart · week 1 of 4", or when the road begins if it has not yet. */
+function chipText(road: Road, weekIndex: number): string {
+  const b = road.block
+  if (b) return `${b.name} · week ${road.blockWeek}${road.blockWeeks ? ` of ${road.blockWeeks}` : ''}`
+  if (road.next) return `${road.next.name} starts ${shortDay(road.next.from)}`
+  return `Week ${weekIndex + 1}`
+}
+
+function shortDay(iso: string): string {
+  return new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', {
+    weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC',
+  })
+}
+
+/**
+ * The road to Khel Mahakumbh: the countdown, where the training calendar
+ * stands, and tonight's lights-out. The registration date is an estimate and
+ * says so; the blocks are the plan's own dates.
+ */
+function RoadPanel({ road, today }: { road: Road; today: string }) {
+  const b = road.block
+  const lead = b ?? road.next
+  return (
+    <div className="panel road">
+      <div className="countdown">
+        <span className="bang">{road.daysToRegistration}</span>
+        <span className="tiny">days to Khel Mahakumbh registration · est. {road.registrationWhen}</span>
+      </div>
+      <div className="roadfacts">
+        {lead && (
+          <p>
+            <strong>{b ? lead.name : `${lead.name} starts ${shortDay(lead.from)}`}.</strong>{' '}
+            {lead.focus}
+          </p>
+        )}
+        {road.note && <p className="roadnote">{road.note}</p>}
+        <ul className="roadlist">
+          {road.skill && <li><span className="tiny">Skill</span>{road.skill}</li>}
+          <li><span className="tiny">Lights out</span>{road.lightsOut}</li>
+        </ul>
+      </div>
+      <ol className="roadmap" aria-label="Training blocks">
+        {road.blocks.map((x) => {
+          const state = x.id === b?.id ? 'now' : x.to && x.to < today ? 'done' : 'next'
+          return (
+            <li key={x.id} data-state={state} aria-current={state === 'now' ? 'step' : undefined}>
+              {x.name}
+            </li>
+          )
+        })}
+      </ol>
     </div>
   )
 }

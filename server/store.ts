@@ -5,9 +5,12 @@ import {
   PHASE_GATE, WEEK_TARGET, XP_PER_LEVEL, phaseForWeek,
 } from './config.js'
 import {
-  holdsLeft, ladderRung, modeSpread, pickTopic, projectModeLeft, shelfLocks, shouldAdvance,
+  dressHabit, holdsLeft, ladderRung, modeSpread, pickTopic, projectModeLeft, roadFor, shelfLocks,
+  shouldAdvance,
 } from './plan.js'
-import { addDays, dayOfWeek, logicalDay, weekDays, weekIndex, weekStart } from './time.js'
+import {
+  addDays, dayOfWeek, logicalDay, prevScheduled, weekDays, weekIndex, weekStart,
+} from './time.js'
 
 const { habits, checkins, claims, notes, settings, topics, modes, entries } = schema
 
@@ -424,24 +427,34 @@ export function levelFor(xp: number) {
 export function cellFor(
   habitId: string, day: string, today: string,
   ticks: Map<string, Set<string>>,
+  days: number[] | null = null,
 ): CellState {
   if (day > today) return 'future'
   if (ticks.get(day)?.has(habitId)) return 'done'
-  const yesterday = ticks.get(addDays(day, -1))
-  if (yesterday?.has(habitId)) return 'forgiven'
+  // The habit's own previous day, not the calendar's: Wednesday's boxing
+  // session is forgiven by Monday's, since Tuesday was never on the list.
+  if (ticks.get(prevScheduled(day, days))?.has(habitId)) return 'forgiven'
   return 'miss'
 }
 
-/** Habits missed both yesterday and the day before. */
+/**
+ * Habits missed yesterday AND on their previous scheduled day.
+ *
+ * Days before the plan started were untickable, not missed. Without that
+ * check, the first morning after a restart offered to halve every habit.
+ */
 export async function missedTwice(today: string): Promise<HabitRow[]> {
   const y = addDays(today, -1)
-  const yy = addDays(today, -2)
-  const rows = await ticksBetween(yy, y)
-  const doneOn = (d: string) => new Set(rows.filter((r) => r.day === d).map((r) => r.habitId))
-  const dy = doneOn(y), dyy = doneOn(yy)
+  const started = await startedOn()
+  const rows = await ticksBetween(addDays(y, -7), y)
+  const done = (id: string, d: string) => rows.some((r) => r.habitId === id && r.day === d)
   const phase = await currentPhase(today)
   const all = await allHabits()
-  return scheduledOn(all, y, phase).filter((h) => !dy.has(h.id) && !dyy.has(h.id))
+  return scheduledOn(all, y, phase).filter((h) => {
+    const prev = prevScheduled(y, h.days)
+    if (prev < started) return false
+    return !done(h.id, y) && !done(h.id, prev)
+  })
 }
 
 /**
@@ -485,7 +498,8 @@ export async function getState(today = logicalDay()) {
 
   const wkStart = weekStart(today)
   const days = weekDays(wkStart)
-  const rows = await ticksBetween(addDays(wkStart, -1), days[6]!)
+  // A week back, so a Monday miss can be forgiven by last Saturday's tick.
+  const rows = await ticksBetween(addDays(wkStart, -7), days[6]!)
 
   const ticks = new Map<string, Set<string>>()
   for (const r of rows) {
@@ -503,10 +517,10 @@ export async function getState(today = logicalDay()) {
       const cells = days.map((d): CellState => {
         if (locked) return 'locked'
         if (h.days && !h.days.includes(dayOfWeek(d))) return 'future'
-        return cellFor(h.id, d, today, ticks)
+        return cellFor(h.id, d, today, ticks, h.days)
       })
       const earned = cells.reduce((n, c) => (c === 'done' ? n + h.points : n), 0)
-      return { habit: h, locked, cells, earned }
+      return { habit: dressHabit(h, today), locked, cells, earned }
     })
 
   const wkly = weeklyScore(all, phase, days, today, ticks)
@@ -530,6 +544,9 @@ export async function getState(today = logicalDay()) {
     modes: modeSpread(weekModes, MODES.map((m) => m.id)),
     projectLeft: projectModeLeft(weekModes),
     rung,
+    road: roadFor(today),
+    /** Active habits waiting behind the tier gate. 0 means the gate holds nothing. */
+    nextTier: all.filter((h) => h.active && h.phase > phase).length,
     weeksInPhase: inPhase,
     holdsLeft: holdsLeft(inPhase + 1),
     phaseGate: PHASE_GATE,
@@ -541,9 +558,9 @@ export async function getState(today = logicalDay()) {
     xp,
     bank,
     ...levelFor(xp),
-    tasks: todaysHabits.map((h) => ({ ...h, done: doneToday.has(h.id) })),
+    tasks: todaysHabits.map((h) => ({ ...dressHabit(h, today), done: doneToday.has(h.id) })),
     weekly: weeklyHabits(all, phase).map((h) => ({
-      ...h,
+      ...dressHabit(h, today),
       done: days.some((d) => ticks.get(d)?.has(h.id)),
     })),
     grid,
@@ -601,7 +618,9 @@ export async function pauseHabit(id: string) {
 export async function habitsBySlot(slot: string, day: string) {
   const phase = await currentPhase(day)
   const all = await allHabits()
-  return scheduledOn(all, day, phase).filter((h) => h.slot === slot)
+  return scheduledOn(all, day, phase)
+    .filter((h) => h.slot === slot)
+    .map((h) => dressHabit(h, day))
 }
 
 // ------------------------------------------------------------------- mood

@@ -9,16 +9,20 @@
  * A habit's `slot` decides which push is the first to mention it; the wrap-up
  * always lists whatever is still unticked, so nothing can fall through.
  *
- * `morning` sits at 09:15 deliberately. Phase 1 does NOT move your wake time —
- * the first week takes nothing away, it only gives an hour back. When phase 2
- * lands and `wake` moves to 07:30, move the morning cron with it.
+ * These are DISPLAY ONLY. The real times are whatever the external scheduler
+ * hits /api/cron/tick at, and the keys are baked into those URLs: rename one
+ * and that job starts getting 400s. `draw` kept its name from the old drawing
+ * block; it is the evening training push now.
+ *
+ * Wake is fixed at 08:30 and the phone sleeps outside the bedroom, so the
+ * morning push is the first thing on the phone, not an alarm.
  */
 export const SLOTS = {
-  morning: '09:15',  // the block, and the day's list
-  lunch:   '12:15',  // fires BEFORE lunch — ordering at 12:15 is the whole point
-  midday:  '13:20',  // the post-meal walk
-  draw:    '21:00',  // the drawing block
-  wrap:    '00:20',  // three lines, the mood number, and anything still open
+  morning: '09:10',  // the day's list, the block, tonight's lights-out time
+  lunch:   '12:15',  // silent unless something is slotted here
+  midday:  '13:20',  // strength + HIIT, Tue and Thu
+  draw:    '21:00',  // the evening session: boxing, the run, wraps on
+  wrap:    '00:20',  // three lines, the mood number, lights out, anything open
 } as const
 
 export type Slot = keyof typeof SLOTS
@@ -54,69 +58,60 @@ export type Habit = {
 }
 
 /**
- * PHASE ORDER IS DELIBERATE AND WAS REVERSED ON PURPOSE.
+ * The plan since 21 Dec 2026: boxing, aimed at Gujarat's Khel Mahakumbh.
  *
- * The first version opened with the clock — wake earlier, sleep earlier, get
- * outside — and put drawing three weeks out. That is how someone with spare
- * discipline would build it. The discipline here is already fully committed to
- * work; there is none spare. Curiosity is the tank that still has fuel in it.
+ * Every habit sits in tier 1. The tier gate further down still runs, but
+ * nothing waits behind it, so it has nothing to hold back. The training
+ * calendar lives in BLOCKS instead, because a tournament does not move when a
+ * week goes badly.
  *
- * So phase 1 gives and takes nothing: an hour that belongs to you, a book, and
- * the drawing block. The clock only moves in phase 2, once there is a reason to
- * be awake earlier and once the 00:30–02:00 doomscroll tail has lost its job.
+ * The August plan (first hour, drawing, the social ladder, calling home) is
+ * deactivated by the seed, not deleted: its check-ins are history and XP never
+ * resets. It had thirteen daily habits and earned 15 points in sixteen weeks.
+ * This one is deliberately short.
  *
- * Phase 1 also carries `log`, because the three lines are the measuring
- * instrument. Starting them in week 3 means no baseline to compare against.
+ * Two promises carry it, and both are spine habits:
+ *   1. Wraps on: at least the minimum on every training day, never two misses
+ *      running. Sunday is rest and rest counts, so it is not scheduled.
+ *   2. The clock: phone out of the bedroom, lights out on the LIGHTS_OUT
+ *      ladder, up at 08:30.
+ *
+ * `time` and `sub` may carry {lights} and {skill}; plan.ts fills them in per
+ * day at read time. `label` and `points` never do, because the halve flow
+ * rewrites those in the database.
  */
 export const HABITS: Habit[] = [
-  // ---- Phase 1 · what you miss -----------------------------------------
-  { id: 'mine',   phase: 1, time: '9:15',     slot: 'morning', points: 6, spine: true,
-    label: 'The first hour',        sub: 'Yours. Writing, learning, or the project. Before work opens.' },
-  { id: 'read',   phase: 1, time: '10:20',    slot: 'morning', points: 3, spine: false,
+  { id: 'wake',     phase: 1, time: '8:30',     slot: 'morning', points: 4, spine: true,
+    label: 'Up at 8:30',            sub: 'The phone slept outside the bedroom. Feet on the floor inside a minute.' },
+  { id: 'read',     phase: 1, time: 'Any',      slot: 'morning', points: 3, spine: false,
     label: 'Read, 15 minutes',      sub: 'Paper book. Phone in another room.' },
-  { id: 'draw',   phase: 1, time: '9:00 pm',  slot: 'draw',    points: 4, spine: true,
-    label: 'Draw, 45 minutes',      sub: 'One dated sketchbook, in order. Nothing posted, nothing torn out.' },
-  { id: 'log',    phase: 1, time: '12:30',    slot: 'wrap',    points: 2, spine: false,
+  { id: 'strength', phase: 1, time: '12:30',    slot: 'midday',  points: 5, spine: true,
+    days: [2, 4],
+    label: 'Strength + HIIT',       sub: 'Tue: Strength A. Thu: Strength B. Chin-ups for the biceps, then the HIIT finisher.' },
+  { id: 'wraps',    phase: 1, time: 'Mon–Sat',  slot: 'draw',    points: 4, spine: true,
+    days: [1, 2, 3, 4, 5, 6],
+    label: 'Wraps on',              sub: 'The promise. At least 2 min skipping and 2 rounds of shadowboxing. A full session counts.' },
+  { id: 'box',      phase: 1, time: '8:00 pm',  slot: 'draw',    points: 6, spine: true,
+    days: [1, 3, 5],
+    label: 'Boxing session',        sub: 'Skill: {skill}. Bag at half power, 3 rounds max, until the gloves come. Mon/Fri finish with arms, Wed with abs.' },
+  { id: 'run',      phase: 1, time: 'Sat',      slot: 'draw',    points: 5, spine: true,
+    days: [6],
+    label: 'Riverfront run + abs',  sub: 'Sabarmati Riverfront, on the watch. Run-walk is fine. Abs after.' },
+  { id: 'log',      phase: 1, time: '12:30',    slot: 'wrap',    points: 2, spine: false,
     label: 'Three lines',           sub: 'What happened. What you felt, and where. One thing tomorrow.' },
+  { id: 'lights',   phase: 1, time: '{lights}', slot: 'wrap',    points: 5, spine: true,
+    label: 'Lights out, phone outside', sub: 'By {lights} this week. Phone goes outside the bedroom first; ticking this is the last thing you do on it.' },
 
-  // ---- Phase 2 · the clock, and her ------------------------------------
-  { id: 'wake',   phase: 2, time: '7:30',     slot: 'morning', points: 5, spine: true,
-    label: 'Up, feet on the floor', sub: 'Inside 60 seconds. Phone stays face-down.' },
-  { id: 'out',    phase: 2, time: '7:40',     slot: 'morning', points: 4, spine: true,
-    label: 'Outside, 15 minutes',   sub: 'Daylight and walking. No phone, no earphones.' },
-  { id: 'call',   phase: 2, time: '11:30 pm', slot: 'wrap',    points: 5, spine: true,
-    label: 'Call Aastha',           sub: '23:30 here is 21:00 there. The hour nothing else wants.' },
-  { id: 'lights', phase: 2, time: '12:30',    slot: 'wrap',    points: 5, spine: true,
-    label: 'Lights out',            sub: 'At 00:30, not "when tired". Seven hours is the floor.' },
-
-  // ---- Phase 3 · the body, and the voice -------------------------------
-  { id: 'move',   phase: 3, time: '8:00',     slot: 'morning', points: 4, spine: true,
-    label: 'Move, 25 minutes',      sub: 'Mon/Wed/Fri aerobic. Tue/Thu strength.' },
-  { id: 'bfast',  phase: 3, time: '8:40',     slot: 'morning', points: 2, spine: false,
-    label: 'Protein breakfast',     sub: 'Eggs, curd, paneer. Kills the 2pm crash.' },
-  { id: 'aloud',  phase: 3, time: '10:40',    slot: 'morning', points: 2, spine: false,
-    label: 'Read aloud, 10 min',    sub: 'Standing, louder than feels natural. Reps for Saturday.' },
-  { id: 'lunch',  phase: 3, time: '12:45',    slot: 'lunch',   points: 2, spine: false,
-    label: 'Lunch at 12:45',        sub: 'Protein and veg first, rice last.' },
-  { id: 'pwalk',  phase: 3, time: '1:20',     slot: 'midday',  points: 2, spine: false,
-    label: 'Walk after lunch',      sub: '10 minutes. Best single fix for the slump.' },
-  { id: 'talk',   phase: 3, time: 'Sat',      slot: 'morning', points: 6, spine: false,
+  // ---- Weekly ----------------------------------------------------------
+  { id: 'film',     phase: 1, time: 'Fri',      slot: 'draw',    points: 3, spine: false,
+    weekly: true, days: [5], needsProof: true,
+    label: 'Film one round',        sub: 'Phone on a stand, side-on, whole body in frame. Send the video here; it is the proof and the form review.' },
+  { id: 'talk',     phase: 1, time: 'Sat',      slot: 'morning', points: 6, spine: false,
     weekly: true, days: [6], needsProof: true,
     label: 'The Saturday talk',     sub: '10 min reading, 5 min writing by hand, then say it to camera.' },
-
-  // ---- Phase 4 · the world ---------------------------------------------
-  { id: 'rung',   phase: 4, time: '7:00 pm',  slot: 'draw',    points: 5, spine: false,
-    days: [2, 4],
-    label: 'Social rung',           sub: 'The current rung. /ladder to see it. Tue and Thu.' },
-  { id: 'place',  phase: 4, time: 'Sat',      slot: 'morning', points: 3, spine: false,
-    weekly: true, days: [6],
-    label: 'One new place',         sub: 'Somewhere in the city you have never been.' },
-  { id: 'home',   phase: 4, time: 'Sun',      slot: 'lunch',   points: 3, spine: false,
+  { id: 'checkin',  phase: 1, time: 'Sun',      slot: 'morning', points: 3, spine: false,
     weekly: true, days: [0],
-    label: 'Call home',             sub: 'Parents, siblings. Voice, not text.' },
-  { id: 'review', phase: 4, time: 'Sun',      slot: 'draw',    points: 3, spine: false,
-    weekly: true, days: [0],
-    label: 'The Sunday hour',       sub: 'Read the grid and the notes. Change one thing. Then stop.' },
+    label: 'Sunday check-in',       sub: "Weigh in, waist, and the watch's week (sleep, resting HR) into the sheet. Then the check-in with Claude." },
 ]
 
 // -------------------------------------------------------- the first hour
@@ -395,15 +390,86 @@ export const LADDER_DOWN_AFTER = 2
  * An earlier version listed "one evening, zero rules" and "order whatever you
  * want" — both of which you can simply take, which teaches the points are
  * decoration. If a reward is available without the points, it is not a reward.
+ *
+ * Safety kit is never on the shelf. Bag gloves, the mouthguard, headgear, a
+ * groin guard and the medical check get bought when the plan needs them, not
+ * when the points allow. Priced against ~167 points a week (~134 at 80%), so
+ * the rope lands inside Restart and the shorts around its end.
  */
 export const REWARDS = [
-  { id: 'inks',    cost: 400,  name: 'The good sketchbook and inks',  note: 'The ones you actually want, not the ones you make do with.' },
-  { id: 'course',  cost: 700,  name: 'A real drawing course',         note: 'With exercises and a curriculum. Learning was on the list, not just quiet.' },
-  { id: 'game',    cost: 900,  name: 'A game you have been eyeing',   note: 'Full price, no waiting for a sale.' },
-  { id: 'dayoff',  cost: 1200, name: 'A whole day off',               note: 'No office, no obligations, phone on silent. Claim it and then actually take it.' },
-  { id: 'weekend', cost: 2000, name: 'Weekend out of Ahmedabad',      note: 'Two nights somewhere new.' },
-  { id: 'visit',   cost: 6000, name: 'The flight to Petrozavodsk',    note: 'The big one. Delete this line if it is the wrong big one.' },
+  { id: 'rope',    cost: 250,  name: 'A proper speed rope',          note: 'Bearings and a steel cable. The one that whips, not the one that flops.' },
+  { id: 'shorts',  cost: 500,  name: 'Fight shorts in your colours', note: 'For bout day. You wear what you earned.' },
+  { id: 'game',    cost: 900,  name: 'A game you have been eyeing',  note: 'Full price, no waiting for a sale.' },
+  { id: 'shoes',   cost: 1100, name: 'Boxing shoes',                 note: 'Real ones, for the pivots. Not needed to start, which is why they are up here.' },
+  { id: 'dayoff',  cost: 1200, name: 'A whole day off',              note: 'No office, no obligations, phone on silent. Claim it and then actually take it.' },
+  { id: 'weekend', cost: 2000, name: 'Weekend out of Ahmedabad',     note: 'Two nights somewhere new.' },
+  { id: 'visit',   cost: 6000, name: 'The flight to Petrozavodsk',   note: 'The big one. Delete this line if it is the wrong big one.' },
 ]
+
+// --------------------------------------------------------------- the road
+
+/**
+ * The road to Khel Mahakumbh, by the calendar.
+ *
+ * Separate from the tier gate on purpose. Tiers unlock habits and are earned a
+ * week at a time; blocks are training periods months long, fixed to a
+ * tournament that will not wait for a good week. Nothing here is stored:
+ * plan.ts reads it as a pure function of the date.
+ */
+export type Block = { id: string; name: string; from: string; to: string | null; focus: string }
+
+export const BLOCKS: Block[] = [
+  { id: 'restart',    name: 'Restart',    from: '2026-12-21', to: '2027-01-17',
+    focus: 'Four weeks to get the habit back: the two promises, the basics, and a burst of conditioning.' },
+  { id: 'foundation', name: 'Foundation', from: '2027-01-18', to: '2027-04-11',
+    focus: 'Gloves on. Technique and a fitness base, with full bag rounds.' },
+  { id: 'build',      name: 'Build',      from: '2027-04-12', to: '2027-07-25',
+    focus: 'Supervised sparring starts: drop-in sessions, about two a month.' },
+  { id: 'prep',       name: 'Fight prep', from: '2027-07-26', to: '2027-10-31',
+    focus: 'Register. Pick the weight class at natural weight, no cut. Practice bouts.' },
+  { id: 'compete',    name: 'Compete',    from: '2027-11-01', to: null,
+    focus: 'Khel Mahakumbh. Bouts are expected between Dec 2027 and Mar 2028.' },
+]
+
+/** One skill block a week through Restart. After that it is set at a check-in. */
+export const SKILL_WEEKS: { from: string; to: string; skill: string }[] = [
+  { from: '2026-12-21', to: '2026-12-27', skill: 'stance, guard, footwork and the jab' },
+  { from: '2026-12-28', to: '2027-01-03', skill: 'the cross, jab-cross and the back-foot pivot' },
+  { from: '2027-01-04', to: '2027-01-10', skill: 'the lead hook and slips' },
+  { from: '2027-01-11', to: '2027-01-17', skill: 'uppercuts and rolls' },
+]
+
+/**
+ * Lights out moves 30 minutes earlier each week while wake stays at 08:30.
+ * Read as "from this day on", so the last rung holds. 01:00 gives seven and a
+ * half hours; the first rungs give less, which is why it is a ladder.
+ */
+export const LIGHTS_OUT: { from: string; at: string }[] = [
+  { from: '2026-12-21', at: '2:30' },
+  { from: '2026-12-28', at: '2:00' },
+  { from: '2027-01-04', at: '1:30' },
+  { from: '2027-01-11', at: '1:00' },
+]
+
+/** Days that need a line of their own in the morning push. */
+export const DAY_NOTES: { from: string; to: string; text: string }[] = [
+  { from: '2027-01-16', to: '2027-01-16', text: 'Retest day: the 2 km run and the max tests, same order as the baseline. Fill the Tests tab.' },
+  { from: '2027-01-17', to: '2027-01-17', text: 'Restart ends today. Final check-in: the baseline against day 28.' },
+  { from: '2027-02-22', to: '2027-02-28', text: 'Wedding week. Twenty-minute sessions count as full ones; the promises still stand.' },
+]
+
+/**
+ * The next edition's registration window is NOT published yet. This is the
+ * 2026 pattern (registration reportedly opened 29 Aug) carried forward a year,
+ * and everything that shows it says "est.". Replace it once the portal
+ * (khelmahakumbh.gujarat.gov.in) announces the real date.
+ */
+export const KHEL = {
+  registrationEst: '2027-08-29',
+  /** How the estimate reads in prose. Keep the vagueness honest. */
+  when: 'late Aug 2027',
+  label: 'Khel Mahakumbh registration',
+}
 
 /**
  * The fallback phase clock: one week per phase. Used only to seed the stored

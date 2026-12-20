@@ -68,6 +68,30 @@ export function weekIndex(startedOn: string, today: string): number {
   return Math.max(0, Math.floor((b - a) / 86400000 / 7))
 }
 
+/** Whole days from `a` to `b`; negative when `b` is earlier. */
+export function daysBetween(a: string, b: string): number {
+  const ms = new Date(b + 'T00:00:00Z').getTime() - new Date(a + 'T00:00:00Z').getTime()
+  return Math.round(ms / 86400000)
+}
+
+/**
+ * The last day before `day` that a habit was scheduled on. For an every-day
+ * habit that is yesterday; for a Mon/Wed/Fri one, Wednesday's is Monday.
+ *
+ * "Never miss twice" means twice in a row of the habit's OWN days. Comparing
+ * with the calendar day before made every miss of a days-limited habit
+ * unforgivable (the day before was never scheduled, so never ticked), and made
+ * missedTwice fire after a single miss.
+ */
+export function prevScheduled(day: string, days: number[] | null): string {
+  if (!days || !days.length) return addDays(day, -1)
+  for (let i = 1; i <= 7; i++) {
+    const d = addDays(day, -i)
+    if (days.includes(dayOfWeek(d))) return d
+  }
+  return addDays(day, -7)
+}
+
 export function prettyDay(iso: string): string {
   return new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', {
     weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC',

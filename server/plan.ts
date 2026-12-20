@@ -6,8 +6,10 @@
 import {
   LADDER, LADDER_DOWN_AFTER, LADDER_UP_AFTER, PHASE_GATE, PHASE_MAX_WEEKS,
   PROJECT_MODE_CAP, WEEK_TARGET, WEEK_VALVE_AFTER,
+  BLOCKS, DAY_NOTES, KHEL, LIGHTS_OUT, SKILL_WEEKS,
 } from './config.js'
-import type { Topic } from './config.js'
+import type { Block, Topic } from './config.js'
+import { daysBetween } from './time.js'
 
 /**
  * Pick the next topic. Unused ones first; if the pool is exhausted, start over
@@ -136,4 +138,79 @@ export function ladderRung(results: boolean[]): number {
 
 export function rungText(rung: number): string {
   return LADDER[Math.min(LADDER.length, Math.max(1, rung)) - 1] ?? LADDER[0]!
+}
+
+// --------------------------------------------------------------- the road
+
+/**
+ * Where the training calendar stands on a given day. Pure: everything comes
+ * from BLOCKS, SKILL_WEEKS, LIGHTS_OUT, DAY_NOTES and KHEL in config.ts.
+ */
+export type Road = {
+  /** null before Restart begins. */
+  block: Block | null
+  /** The block after this one; before the start, the first block. */
+  next: Block | null
+  /** 1-based week within the block. */
+  blockWeek: number | null
+  /** Weeks in the block; null for the open-ended last one. */
+  blockWeeks: number | null
+  skill: string | null
+  lightsOut: string
+  note: string | null
+  /** An estimate. See KHEL. */
+  registrationEst: string
+  /** The estimate in prose, e.g. "late Aug 2027". */
+  registrationWhen: string
+  daysToRegistration: number
+  /** Every block, in order, for drawing the road. */
+  blocks: { id: string; name: string; from: string; to: string | null }[]
+}
+
+export function blockFor(day: string): Block | null {
+  return [...BLOCKS].reverse().find((b) => day >= b.from) ?? null
+}
+
+export function lightsOutFor(day: string): string {
+  const rung = [...LIGHTS_OUT].reverse().find((r) => day >= r.from)
+  return (rung ?? LIGHTS_OUT[0]!).at
+}
+
+export function skillFor(day: string): string | null {
+  return SKILL_WEEKS.find((w) => day >= w.from && day <= w.to)?.skill ?? null
+}
+
+export function dayNoteFor(day: string): string | null {
+  return DAY_NOTES.find((n) => day >= n.from && day <= n.to)?.text ?? null
+}
+
+export function roadFor(day: string): Road {
+  const block = blockFor(day)
+  const next = BLOCKS[block ? BLOCKS.indexOf(block) + 1 : 0] ?? null
+  return {
+    block,
+    next,
+    blockWeek: block ? Math.floor(daysBetween(block.from, day) / 7) + 1 : null,
+    blockWeeks: block?.to ? Math.ceil((daysBetween(block.from, block.to) + 1) / 7) : null,
+    skill: skillFor(day),
+    lightsOut: lightsOutFor(day),
+    note: dayNoteFor(day),
+    registrationEst: KHEL.registrationEst,
+    registrationWhen: KHEL.when,
+    daysToRegistration: Math.max(0, daysBetween(day, KHEL.registrationEst)),
+    blocks: BLOCKS.map(({ id, name, from, to }) => ({ id, name, from, to })),
+  }
+}
+
+/**
+ * Fill the per-day tokens in a habit's `time` and `sub`. `label` and `points`
+ * are left as stored: the halve flow writes those back to the database, and a
+ * filled-in token written back would freeze this week's value forever.
+ */
+export function dressHabit<T extends { time: string; sub: string }>(h: T, day: string): T {
+  if (!h.time.includes('{') && !h.sub.includes('{')) return h
+  const fill = (s: string) => s
+    .replaceAll('{lights}', lightsOutFor(day))
+    .replaceAll('{skill}', skillFor(day) ?? 'whatever the last check-in set')
+  return { ...h, time: fill(h.time), sub: fill(h.sub) }
 }

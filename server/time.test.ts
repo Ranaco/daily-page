@@ -1,5 +1,7 @@
 /** Run with: npx tsx server/time.test.ts */
-import { addDays, dayOfWeek, logicalDay, weekDays, weekIndex, weekStart } from './time.js'
+import {
+  addDays, dayOfWeek, daysBetween, logicalDay, prevScheduled, weekDays, weekIndex, weekStart,
+} from './time.js'
 import { cellFor } from './store.js'
 
 let fails = 0
@@ -59,6 +61,27 @@ is('first miss is forgiven',     cellFor('out', '2026-08-11', today, ticks), 'fo
 is('second miss counts',         cellFor('out', '2026-08-12', today, ticks), 'miss')
 is('back on it',                 cellFor('out', '2026-08-13', today, ticks), 'done')
 is('tomorrow is not a miss',     cellFor('out', '2026-08-15', today, ticks), 'future')
+
+// --- never miss twice, on the habit's own days ---------------------------
+// 2026-12-21 is a Monday. Boxing runs Mon/Wed/Fri.
+is('every-day habit: previous day is yesterday', prevScheduled('2026-12-23', null), '2026-12-22')
+is('Mon/Wed/Fri: Wednesday looks back to Monday', prevScheduled('2026-12-23', [1, 3, 5]), '2026-12-21')
+is('Mon/Wed/Fri: Monday looks back to Friday', prevScheduled('2026-12-28', [1, 3, 5]), '2026-12-25')
+is('Mon-Sat: Monday skips the rest day', prevScheduled('2026-12-28', [1, 2, 3, 4, 5, 6]), '2026-12-26')
+is('Saturday-only: a week back', prevScheduled('2026-12-26', [6]), '2026-12-19')
+
+const box = new Map<string, Set<string>>([
+  ['2026-12-21', new Set(['box'])],   // Mon: done
+  ['2026-12-23', new Set()],          // Wed: missed
+  ['2026-12-25', new Set()],          // Fri: missed again
+])
+const boxDays = [1, 3, 5]
+is('Wednesday miss is forgiven by Monday', cellFor('box', '2026-12-23', '2026-12-26', box, boxDays), 'forgiven')
+is('Friday miss after it is a real one',   cellFor('box', '2026-12-25', '2026-12-26', box, boxDays), 'miss')
+is('without days it would not forgive',    cellFor('box', '2026-12-23', '2026-12-26', box), 'miss')
+
+is('days between, forwards', daysBetween('2026-12-20', '2027-08-29'), 252)
+is('days between, backwards', daysBetween('2026-12-21', '2026-12-20'), -1)
 
 // --- date arithmetic across a month edge --------------------------------
 is('rolls into September', addDays('2026-08-31', 1), '2026-09-01')

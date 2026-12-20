@@ -4,6 +4,9 @@ A habit tracker built around one idea: **the reward has to land at the moment yo
 A Telegram bot that pushes three times a day and rewards instantly, plus a comic-styled
 web grid for seeing the whole week at once.
 
+**Since 21 Dec 2026 it runs the road to Gujarat's Khel Mahakumbh**: boxing at home,
+two daily promises, and a training calendar counting down to the next edition.
+
 Single user. No accounts, no teams, no social features.
 
 ---
@@ -14,50 +17,85 @@ Single user. No accounts, no teams, no social features.
 |---|---|
 | **Never miss twice** | One miss is logged, coloured yellow, costs nothing. Two in a row is the only thing the bot reacts to — and it reacts by offering to *halve* the habit, never to scold. |
 | **The week is scored, not the day** | Hit 80% of available points and the week counts. One wrecked Tuesday gets absorbed instead of ending the run. |
-| **Points weighted by difficulty** | Waking at 7:15 is worth 5, ticking a box is worth 1. Flat scoring means farming the easy ones. |
+| **Points weighted by difficulty** | The boxing session is worth 6, the three lines 2. Flat scoring means farming the easy ones. |
 | **Points buy real things** | If points only buy a bigger number it's a spreadsheet. Once something is on the shelf, you don't buy it any other way. |
-| **Phases are earned, and cannot be rushed** | A week at 70% or better opens the next phase. Under that, the phase repeats — but three weeks in one phase and it opens anyway. You can be held back twice; you cannot be stranded. |
-| **The two lines do different jobs** | 80% is whether the week *counted* (and whether the shelf stays open). 70% is whether the next phase opens. |
+| **The calendar runs the training** | Restart, Foundation, Build, Fight prep, Compete are fixed dates, because the tournament does not move when a week goes badly. They are read from config, never stored. |
+| **Tiers are earned, and cannot be rushed** | A week at 70% or better opens the next habit tier. Dormant right now: every habit is tier 1, so the gate holds nothing and says nothing. |
 | **An under-target week locks the shelf** | Points keep banking; spending pauses for the following week. Nothing is deducted and nothing resets. |
 | **XP never resets** | Its only job is to make eight weeks of unremarkable days visibly add up. |
-| **The first week gives, it does not take** | Phase 1 is the hour that belongs to you, a book and the sketchbook — and it does *not* move your wake time. The clock only moves in phase 2. See below. |
+| **Short on purpose** | The August plan had thirteen daily habits and earned 15 points in sixteen weeks. This one has five to seven a day. |
 | **Two bad weeks shrinks the load** | Never-miss-twice is blind to 65% every week with nothing missed twice. The week valve catches that and offers to drop the cheapest habits. |
 
 ---
 
-## Why the phases are in this order
+## The plan: the road to Khel Mahakumbh
 
-The first version of this plan opened with the clock — wake earlier, sleep
-earlier, get outside — and put drawing three weeks out. That is how someone with
-spare discipline would build it. The discipline here is already fully committed
-to work; there is none spare. Curiosity is the tank that still has fuel in it.
+Everything below lives in `server/config.ts`.
 
-It also cut sleep. Lights-out at 01:00 with a 07:15 wake is 6h15m, which was
-*less* than the 7h it was replacing, in a plan whose author had already reported
-memory trouble and emotional flatness. The first phase was pointed the wrong way.
+### Two promises
 
-So:
+1. **Wraps on.** At least the minimum on every training day (Mon–Sat): two
+   minutes of skipping and two rounds of shadowboxing. A full session counts.
+   Sunday is rest, and rest counts, so it is not scheduled. Never two misses
+   running.
+2. **The clock.** Phone out of the bedroom, up at 08:30, lights out on a ladder
+   that moves 30 minutes earlier each week: 2:30, 2:00, 1:30, then 1:00 holds
+   (`LIGHTS_OUT`). Ticking "lights out" is the last thing done on the phone.
 
-| Phase | What opens |
+### The week
+
+| Day | Session |
 |---|---|
-| 1 · what you miss | The first hour, reading, the sketchbook, the three lines |
-| 2 · the clock, and her | Wake 07:30, outside, the call at 23:30, lights out 00:30 |
-| 3 · the body, and the voice | Movement, meals, the walk, reading aloud, the Saturday talk |
-| 4 · the world | The social rung, one new place, calling home, the Sunday hour |
+| Mon | Boxing + arms |
+| Tue | Strength A + HIIT (midday) |
+| Wed | Boxing + abs |
+| Thu | Strength B + HIIT (midday) |
+| Fri | Boxing + arms, and film one round (proof required) |
+| Sat | Riverfront run + abs, and the Saturday talk |
+| Sun | Rest, and the check-in |
 
-Each phase needs one week at or above the gate to open the next. Earliest
-completion is therefore four weeks; the slowest possible is twelve.
+Plus every day: up at 8:30, read 15 minutes, the three lines, lights out.
 
-Phase 1 takes nothing away. Phase 2 moves the clock only once there is a reason
-to be awake earlier, and only once the 00:30–02:00 tail has lost its job — which
-is the whole point of putting the drawing block at 21:00 first.
+### The blocks
 
-**The floor is seven hours.** If 00:30 will not hold, move `wake` later rather
-than moving `lights` earlier.
+| Block | Dates | What changes |
+|---|---|---|
+| Restart | 21 Dec – 17 Jan | The promises, the basics, a burst of conditioning. One skill a week (`SKILL_WEEKS`). |
+| Foundation | 18 Jan – 11 Apr | Gloves on, full bag rounds. 22–28 Feb is the wedding week: 20-minute sessions. |
+| Build | 12 Apr – 25 Jul | Supervised drop-in sparring, about two a month. |
+| Fight prep | 26 Jul – 31 Oct | Register, pick the weight class at natural weight, practice bouts. |
+| Compete | 1 Nov on | Khel Mahakumbh. |
+
+The first morning push inside a block announces it once (`last_block`). The
+countdown is to **registration, estimated** at late Aug 2027 from the 2026
+dates (`KHEL`). It is not published yet; change it when the portal announces it.
+
+`time` and `sub` can carry `{lights}` and `{skill}`, filled in per day by
+`dressHabit()`. Labels and points never carry tokens: the halve flow writes
+those back to the database.
+
+### Never miss twice, on the habit's own days
+
+A miss is forgiven by the habit's *previous scheduled day*, not the calendar's:
+Wednesday's boxing is forgiven by Monday's. The old calendar-day rule made every
+miss of a Mon/Wed/Fri habit unforgivable and fired the halve offer after one
+miss. Days before `started_on` never count as misses.
+
+### The August plan
+
+The first plan (the first hour, drawing, the social ladder, calling home) was
+retired on 21 Dec 2026. The seed deactivated its habits rather than deleting
+them, so their check-ins and XP stand. The `/mode` and `/ladder` code paths are
+still there, unlisted.
 
 ---
 
 ## The gate, and why it is 70 and not 80
+
+> **Dormant since 21 Dec 2026.** Every habit is tier 1, so nothing waits behind
+> the gate. The tier still advances weekly in `settings.phase`; the bot and the
+> website only mention it when `nextTier > 0`. The reasoning below stands for
+> whenever habits are tiered again.
 
 Progression is earned rather than handed over by the calendar — a week under the
 gate repeats the phase. Two numbers rather than one, because they answer
@@ -100,20 +138,10 @@ day has elapsed, so an unstarted Saturday does not drag Tuesday down.
 
 ---
 
-## The first hour
+## The first hour (retired)
 
-One 60-minute block, before work opens, with a declared mode: **writing**,
-**learning**, or **project**. The bot asks at the morning push, logs the answer,
-and shows the week's spread — a fixed rota gets resented by week two, and free
-choice while depleted defaults to whichever mode is easiest.
-
-**Project mornings are capped at two a week** (`PROJECT_MODE_CAP`). The failure
-mode is specific: "personal project" becomes work with a different repo name,
-done for free, at 09:15, and eats the block whole. The qualifying test is no
-deadline, no user, no architecture document. If it has invariants, it is work.
-
-**The block only survives if work formally starts later.** Otherwise you do the
-hour, then work the same thirteen hours behind it, and net nothing but tiredness.
+Retired with the August plan. `MODES`, `PROJECT_MODE_CAP` and `/mode` are still
+in the code and only wake up if a habit with id `mine` comes back.
 
 ---
 
@@ -148,8 +176,8 @@ a commitment, and the thing works whenever you start rather than only at 11:00.
 
 ## Two notebooks, and neither is digital
 
-- **The sketchbook** — dated, in order, nothing torn out, nothing posted. Pride
-  comes from flipping back twenty pages.
+- **The sketchbook** — retired with the drawing block in Dec 2026. Dated, in
+  order, nothing torn out, nothing posted.
 - **The topic notebook** — the Saturday talk's stage-2 notes, same rules.
 
 `draw` used to say *"no outcome, nothing to post"*. Killing the audience was
@@ -253,13 +281,23 @@ is not good enough.
 | 21:00 | `https://daily.ranax.co/api/cron/tick?slot=draw&key=<APP_SECRET>` |
 | 00:20 | `https://daily.ranax.co/api/cron/tick?slot=wrap&key=<APP_SECRET>` |
 
-**The morning job is at 09:10 while phase 1 runs**, because phase 1 does not move
-your wake time and a 07:10 push would arrive while you are asleep. Move it to
-07:20 when phase 2 lands.
+**The slot names are in those URLs, so they never change.** `draw` kept its name
+from the old drawing block; it is the evening training push now (wraps on, the
+boxing session, the run, Friday's filming). An unknown slot returns 400.
 
-**The 21:00 `draw` job is the one that matters most** — it is the push for the
-highest-value habit in the plan. If only two jobs can exist, make them `draw` and
-`morning`.
+- **morning, 09:10** — wake is 08:30 and the phone sleeps outside the bedroom,
+  so this is the first thing on it. Also announces new weeks and new blocks, and
+  carries Sunday's check-in.
+- **lunch, 12:15** — silent: nothing in the plan is slotted there.
+- **midday, 13:20** — strength + HIIT, Tue and Thu. Silent otherwise.
+- **draw, 21:00** — lands after the 20:00 boxing session, as a "did it happen,
+  and if not, the minimum still counts" check. Move it to about 19:45 at
+  cron-job.org if a before-the-session nudge works better.
+- **wrap, 00:20** — the three lines, the mood number, lights out, and anything
+  still open.
+
+`vercel.json` still registers its own morning (≈07:10 IST) and wrap jobs. They
+are harmless (morning is idempotent), but the 07:10 list arrives before wake.
 
 The Saturday talk needs **no cron of its own**: the topic is handed out by the
 morning push and the stages advance on button taps.
@@ -347,7 +385,7 @@ api/              Vercel serverless functions
   cron/tick.ts      the three daily pushes
   state|toggle|claim|login.ts
 server/           shared server code
-  config.ts         THE PLAN — habits, points, phases, rewards
+  config.ts         THE PLAN — habits, points, blocks, the ladder, rewards
   messages.ts       every string the bot can say
   store.ts          scoring, forgiveness, week grid
   time.ts           logical days, weeks
@@ -361,15 +399,14 @@ web/              Vite + React front end
 /today    today's list        /rewards  spend points
 /week     the grid            /note     the three lines, then the number
 /status   level, points, week /habits   pause or restore
-/topic    the Saturday talk   /ladder   the social rungs
-/mode     set the first hour
+/topic    the Saturday talk
 ```
 
 ## Tests
 
 ```bash
 npx tsx server/time.test.ts    # logical days, weeks, the phase clock
-npx tsx server/plan.test.ts    # topics, the week valve, modes, the ladder
+npx tsx server/plan.test.ts    # topics, the week valve, modes, the road calendar
 npm run typecheck
 ```
 

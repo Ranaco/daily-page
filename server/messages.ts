@@ -11,8 +11,9 @@
 import type { AppState } from './store.js'
 import type { HabitRow, TopicRow } from './store.js'
 import type { Button } from './telegram.js'
-import { LADDER, MODES, PHASE_GATE, PHASE_MAX_WEEKS, TALK, WEEK_TARGET } from './config.js'
+import { KHEL, LADDER, MODES, PHASE_GATE, PHASE_MAX_WEEKS, TALK, WEEK_TARGET } from './config.js'
 import { rungText } from './plan.js'
+import type { Road } from './plan.js'
 import { esc } from './telegram.js'
 import { prettyDay } from './time.js'
 
@@ -21,17 +22,32 @@ const tickBtn = (h: HabitRow, day: string): Button => ({
   data: `t:${h.id}:${day}`,
 })
 
-export function morning(state: AppState, list: HabitRow[]) {
-  const n = list.length
-  const head =
-    state.weekIndex === 0 && state.phase === 1
-      ? `Morning. Phase one — ${n} things, and nothing else.`
-      : `Morning. ${n} ${n === 1 ? 'thing' : 'things'} today.`
+/** "Restart, week 1 of 4" — or nothing before the plan starts. */
+export function blockLine(r: Road): string | null {
+  if (!r.block) return null
+  return r.blockWeeks
+    ? `${r.block.name}, week ${r.blockWeek} of ${r.blockWeeks}`
+    : `${r.block.name}, week ${r.blockWeek}`
+}
 
-  const streak = state.week.pct
-  const tail = streak >= 80
-    ? `\n\nWeek's at ${streak}% so far. It counts at 80.`
-    : ''
+export function morning(state: AppState, list: HabitRow[]) {
+  const r = state.road
+  const n = list.length
+  const where = blockLine(r)
+  const lines = [
+    `<b>${esc(where ? `Morning. ${where}.` : `Morning. ${n} ${n === 1 ? 'thing' : 'things'} now.`)}</b>`,
+  ]
+  if (r.note) lines.push('', `<b>${esc(r.note)}</b>`)
+
+  // The rest of the day, so the morning push is the whole plan at a glance.
+  const listed = new Set(list.map((h) => h.id))
+  const later = state.tasks.filter((t) => !t.done && !listed.has(t.id))
+  if (later.length) lines.push('', `Later: ${later.map((t) => esc(t.label)).join(' · ')}`)
+
+  if (r.skill) lines.push(`Skill this week: ${esc(r.skill)}.`)
+  lines.push(`Lights out tonight by ${esc(r.lightsOut)}, phone outside the bedroom.`)
+
+  if (state.week.pct >= 80) lines.push('', `Week's at ${state.week.pct}% so far. It counts at 80.`)
 
   const rows: Button[][] = list.map((h) => [tickBtn(h, state.today)])
 
@@ -43,7 +59,7 @@ export function morning(state: AppState, list: HabitRow[]) {
     }]))
   }
 
-  return { text: `<b>${esc(head)}</b>${tail}`, rows }
+  return { text: lines.join('\n'), rows }
 }
 
 /** The declared mode, and the one line that says what it means. */
@@ -56,39 +72,49 @@ export function modeSet(modeId: string, projectLeft: number) {
   return [`<b>${esc(m.label)}.</b>`, '', esc(m.prompt), tail].join('\n')
 }
 
-/**
- * Fires at 12:15, half an hour BEFORE the target lunch. Reminding you at 12:45
- * would be useless — by then the ordering decision has already been made badly.
- */
+/** 12:15. Nothing in the plan lives here now; a made task can. */
 export function lunch(state: AppState, list: HabitRow[]) {
   if (!list.length) return null
   return {
-    text: [
-      '<b>Order lunch now.</b>',
-      '',
-      'Not at 2. Protein and veg first, rice last.',
-    ].join('\n'),
-    rows: [...list.map((h) => [tickBtn(h, state.today)]), [{ text: 'Already sorted', data: 'noop' }]],
+    text: '<b>Before lunch.</b>',
+    rows: [...list.map((h) => [tickBtn(h, state.today)]), [{ text: 'Later', data: 'noop' }]],
   }
 }
 
+/** 13:20, inside the midday strength block on Tuesdays and Thursdays. */
 export function midday(state: AppState, list: HabitRow[]) {
   if (!list.length) return null
+  const lifting = list.some((h) => h.id === 'strength')
   return {
-    text: `<b>Ten minutes outside after eating.</b> Best single fix for the slump.`,
-    rows: [...list.map((h) => [tickBtn(h, state.today)]), [{ text: 'Not today', data: 'noop' }]],
+    text: lifting
+      ? ['<b>Strength + HIIT.</b>', '', 'Done? Tick it. Not started? There is still an hour before the office.'].join('\n')
+      : '<b>Midday.</b> Anything to tick?',
+    rows: [...list.map((h) => [tickBtn(h, state.today)]), [{ text: 'Later', data: 'noop' }]],
   }
 }
 
-/** 21:00 — the highest-value habit in the day gets its own push. */
+/**
+ * 21:00, the evening push. Kept the `draw` slot name because the scheduler's
+ * URLs carry it; it is the training push now.
+ *
+ * It offers the minimum in the same breath as the session, because the promise
+ * is the minimum. A push that only names the full session makes a tired night
+ * look like a lost one.
+ */
 export function draw(state: AppState, list: HabitRow[]) {
   if (!list.length) return null
-  const drawing = list.find((h) => h.id === 'draw')
+  const training = list.some((h) => h.id === 'box' || h.id === 'run' || h.id === 'wraps')
+  const text = training
+    ? [
+        '<b>Wraps on.</b>',
+        '',
+        'The full session if you can. If not, the minimum: 2 minutes of rope and 2 rounds of shadowboxing. Both keep the promise.',
+        ...(state.road.skill ? ['', `Skill this week: ${esc(state.road.skill)}.`] : []),
+      ].join('\n')
+    : '<b>Evening.</b> Anything to tick?'
   return {
-    text: drawing
-      ? ['<b>Drawing block.</b>', '', 'No outcome, nothing to post. Screens off, music on.'].join('\n')
-      : '<b>Evening.</b> Anything to tick?',
-    rows: [...list.map((h) => [tickBtn(h, state.today)]), [{ text: 'Skip tonight', data: 'noop' }]],
+    text,
+    rows: [...list.map((h) => [tickBtn(h, state.today)]), [{ text: 'Later', data: 'noop' }]],
   }
 }
 
@@ -100,6 +126,9 @@ export function evening(state: AppState, remaining: HabitRow[]) {
       ? 'Tick what actually happened:'
       : 'Everything is already ticked. Good day.',
   ]
+  if (remaining.some((h) => h.id === 'lights')) {
+    lines.push('', `Lights out by ${esc(state.road.lightsOut)}. Phone outside the bedroom, and tick it on the way.`)
+  }
   const rows = remaining.map((h) => [tickBtn(h, state.today)])
   rows.push([{ text: '📝 Three lines', data: `note:${state.today}` }])
   return { text: lines.join('\n'), rows }
@@ -128,7 +157,12 @@ export function levelUp(level: number) {
  * zeroing out. A cost is not a scolding — say what happened and what follows,
  * then stop. Every sentence here should be readable at 07:00 without flinching.
  */
-export function weekClosed(state: AppState, held: { advance: boolean; reason: string; from: number; holds: number }) {
+export function weekClosed(
+  state: AppState,
+  held: { advance: boolean; reason: string; from: number; holds: number },
+  /** Whether any habit waits behind the tier gate. If none does, it has nothing to say. */
+  tiers = true,
+) {
   const lines = [
     state.week.counts
       ? `<b>Week ${state.weekIndex + 1} counts.</b> ${state.week.banked}/${state.week.available} — ${state.week.pct}%.`
@@ -138,6 +172,8 @@ export function weekClosed(state: AppState, held: { advance: boolean; reason: st
   if (!state.week.counts) {
     lines.push('', `The shelf is locked until Sunday. Points still bank — you just cannot spend them this week.`)
   }
+
+  if (!tiers) return lines.join('\n')
 
   if (held.advance && held.reason === 'earned') {
     lines.push('', `Phase ${held.from} cleared at the gate. Phase ${held.from + 1} opens today.`)
@@ -166,12 +202,24 @@ export function shelfLocked(until: string) {
   ].join('\n')
 }
 
-export function phaseUnlocked(phase: number, names: string[]) {
-  const titles: Record<number, string> = {
-    2: 'The clock, and her', 3: 'The body, and the voice', 4: 'The world',
-  }
+/** Once per training block, from the first morning push inside it. */
+export function blockStarted(r: Road): string | null {
+  if (!r.block) return null
+  const span = r.block.to
+    ? `${r.blockWeeks} weeks, to ${prettyDay(r.block.to)}.`
+    : 'Open-ended.'
   return [
-    `<b>Phase ${phase} — ${titles[phase] ?? ''}.</b>`,
+    `<b>${esc(r.block.name)} starts today.</b> ${esc(span)}`,
+    '',
+    esc(r.block.focus),
+    '',
+    `<i>${r.daysToRegistration} days to ${esc(KHEL.label)} (est. ${esc(KHEL.when)}).</i>`,
+  ].join('\n')
+}
+
+export function phaseUnlocked(phase: number, names: string[]) {
+  return [
+    `<b>Tier ${phase} open.</b>`,
     '',
     'New habits unlocked:',
     ...names.map((n) => `· ${esc(n)}`),
@@ -238,21 +286,26 @@ export function moodSaved(n: number) {
 export function status(state: AppState) {
   const bar = (pct: number) => '█'.repeat(Math.round(pct / 10)) + '░'.repeat(10 - Math.round(pct / 10))
   const gate = Math.round(state.phaseGate * 100)
-  return [
+  const r = state.road
+  const lines: string[] = [
     `<b>Level ${state.level}</b> · ${state.into}/${state.per} XP`,
     `${bar(Math.round((state.into / state.per) * 100))}`,
     '',
-    `Week ${state.weekIndex + 1} · Phase ${state.phase}`,
+    blockLine(r) ?? `Week ${state.weekIndex + 1}`,
     `${state.week.banked}/${state.week.available} points — ${state.week.pct}%`,
-    `${Math.round(WEEK_TARGET * 100)}% and the week counts · ${gate}% and phase ${Math.min(4, state.phase + 1)} opens`,
-    state.phase < 4
-      ? `Week ${state.weeksInPhase + 1} of phase ${state.phase} · ${state.holdsLeft} hold${state.holdsLeft === 1 ? '' : 's'} left`
-      : 'Phase 4 — everything is open.',
+    `${Math.round(WEEK_TARGET * 100)}% and the week counts`,
+  ]
+  if (state.nextTier > 0) {
+    lines.push(`${gate}% opens tier ${state.phase + 1} · ${state.holdsLeft} hold${state.holdsLeft === 1 ? '' : 's'} left`)
+  }
+  lines.push(
+    `Lights out by ${esc(r.lightsOut)} · ${r.daysToRegistration} days to registration (est. ${esc(KHEL.when)})`,
     '',
     state.shelfLockedUntil
       ? `<b>${state.bank}</b> points banked · shelf locked until ${esc(prettyDay(state.shelfLockedUntil))}`
       : `<b>${state.bank}</b> points to spend`,
-  ].join('\n')
+  )
+  return lines.join('\n')
 }
 
 export function shelf(state: AppState) {
@@ -405,22 +458,20 @@ export function ladder(rung: number) {
 }
 
 export const help = [
-  '<b>The Daily Page</b>',
+  '<b>The Daily Page</b> · the road to Khel Mahakumbh',
   '',
   '/today — today\'s list',
   '/week — the grid',
-  '/status — level, points, week',
+  '/status — the block, the week, points, the countdown',
   '/rewards — spend points',
   '/note — the three lines, then the number',
   '/proof — pick a task, then send the file',
   '/newtask — add a task of your own',
   '/habits — pause or restore habits',
   '/topic — this week\'s talk, and where you are in it',
-  '/ladder — the social rungs',
-  '/mode — set or change the first hour',
   '',
-  'Pushes: the morning list, a nudge before lunch, one after, the drawing block,',
-  'and the wrap after midnight. Silence the rest of the time.',
+  'Pushes: the morning list, strength at midday on Tue and Thu, the session',
+  'in the evening, and the wrap after midnight. Silence the rest of the time.',
 ].join('\n')
 
 // ------------------------------------------------------------------ journal

@@ -36,6 +36,23 @@ export type JournalMonth = {
   months: string[]
 }
 
+export type Block = { id: string; name: string; from: string; to: string | null; focus: string }
+
+/** The training calendar on this day. Computed server-side from config.ts. */
+export type Road = {
+  block: Block | null
+  next: Block | null
+  blockWeek: number | null
+  blockWeeks: number | null
+  skill: string | null
+  lightsOut: string
+  note: string | null
+  registrationEst: string
+  registrationWhen: string
+  daysToRegistration: number
+  blocks: { id: string; name: string; from: string; to: string | null }[]
+}
+
 export type AppState = {
   today: string; weekStart: string; days: string[]
   phase: number; weekIndex: number
@@ -44,6 +61,9 @@ export type AppState = {
   modes: Record<string, number>
   projectLeft: number
   rung: number
+  road: Road
+  /** Habits waiting behind the tier gate. 0 means there is nothing to unlock. */
+  nextTier: number
   weeksInPhase: number
   holdsLeft: number
   phaseGate: number

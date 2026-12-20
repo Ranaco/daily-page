@@ -90,6 +90,21 @@ nav button[aria-selected="true"]{background:var(--red);color:#FFF7E8;-webkit-tex
 .task[data-done="1"] .lbl{text-decoration:line-through;text-decoration-thickness:2.5px}
 .task .spine{display:inline-block;font-size:.6rem;font-weight:900;letter-spacing:.1em;background:var(--red);color:#FFF7E8;border:2px solid var(--outline);padding:1px 5px;margin-left:7px;vertical-align:2px;border-radius:2px}
 
+/* the road to Khel Mahakumbh */
+.road{padding:14px 16px;display:grid;gap:12px}
+@media(min-width:720px){.road{grid-template-columns:auto 1fr;align-items:center;gap:12px 24px}}
+.countdown{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.countdown .bang{font-size:3.6rem;line-height:.9;color:var(--red);-webkit-text-stroke:2px var(--outline);paint-order:stroke fill;text-shadow:3px 3px 0 var(--outline);font-variant-numeric:tabular-nums}
+.countdown .tiny{color:var(--muted);max-width:17em}
+.roadfacts{display:flex;flex-direction:column;gap:8px;font-size:.92rem;line-height:1.4}
+.roadnote{background:var(--yellow);color:#14110F;border:2px solid var(--outline);border-radius:2px;padding:4px 9px;font-weight:700}
+.roadlist{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 20px}
+.roadlist .tiny{color:var(--muted);margin-right:7px}
+.roadmap{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:7px;grid-column:1/-1}
+.roadmap li{font-family:"Bangers",Impact,fantasy;letter-spacing:.04em;font-size:1rem;border:3px solid var(--outline);border-radius:2px;padding:3px 10px 1px;background:var(--sunk);color:var(--muted)}
+.roadmap li[data-state="now"]{background:var(--red);color:#FFF7E8;box-shadow:3px 3px 0 var(--shadow);transform:rotate(-1.5deg)}
+.roadmap li[data-state="done"]{background:var(--green);color:#0B2712}
+
 #burst{
   position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(.4);
   font-family:"Bangers",Impact,fantasy;font-size:clamp(3rem,11vw,5.5rem);
